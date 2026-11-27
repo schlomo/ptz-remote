@@ -1,0 +1,451 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>PTZ Remote</title>
+<style>
+  :root { --bg:#eef0f2; --panel:#fff; --ink:#15191e; --muted:#5d6670; --line:#d3d8dd; --well:#eef0f2;
+          --accent:#0f7c86; --accent-ink:#fff; --ghost:rgba(15,124,134,.28); --bad:#c2402a;
+          --mono:ui-monospace, "SF Mono", Menlo, monospace; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#111418; --panel:#1b2026; --ink:#e8ecef; --muted:#96a0aa; --line:#2c333b; --well:#111418;
+            --accent:#3cc3cf; --accent-ink:#062226; --ghost:rgba(60,195,207,.3); --bad:#ef7a64; color-scheme:dark; }
+  }
+  * { box-sizing:border-box; }
+  html, body { margin:0; background:var(--bg); color:var(--ink); }
+  body { font:15px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; -webkit-user-select:none; user-select:none;
+         padding:max(12px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
+  main { max-width:460px; margin:0 auto; display:grid; gap:12px; }
+  header { display:flex; align-items:center; gap:10px; }
+  .logo:empty { display:none; }
+  .logo svg { width:32px; height:32px; display:block; }
+  .title { flex:1; min-width:0; }
+  h1 { font-size:17px; font-weight:600; margin:0; }
+  #name { font-size:12.5px; color:var(--muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #status { font:12px var(--mono); color:var(--muted); text-align:right; }
+  #status.bad { color:var(--bad); }
+  .readout { display:grid; grid-template-columns:repeat(3, 1fr); font:13px var(--mono); color:var(--muted); font-variant-numeric:tabular-nums; }
+  .readout b { color:var(--ink); font-weight:500; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:12px; display:grid; gap:10px; }
+
+  .compact { display:grid; grid-template-columns:48px 1fr 48px; grid-template-rows:auto 48px; gap:8px; }
+  .pad { grid-area:1 / 2; aspect-ratio:1; position:relative; border-radius:18px; background:var(--well); touch-action:none; }
+  .pad .base { position:absolute; inset:16%; border-radius:50%; border:2px solid var(--line); background:var(--panel); pointer-events:none; }
+  .pad .base::after { content:""; position:absolute; inset:25%; border-radius:50%; border:2px solid var(--line); }
+  .pad .thumb { position:absolute; left:50%; top:50%; width:24%; aspect-ratio:1; margin:-12% 0 0 -12%; border-radius:50%; background:var(--ghost); pointer-events:none; }
+  .pad .thumb.on { background:var(--accent); }
+  .pad.nopt .base, .pad.nopt .thumb { display:none; }
+  .corner { position:absolute; width:48px; height:48px; border-radius:14px; border:1.5px solid var(--line); background:var(--panel); color:var(--ink);
+            font:600 17px system-ui, sans-serif; display:grid; place-items:center; overflow:hidden; cursor:pointer; touch-action:none;
+            -webkit-touch-callout:none; padding:0; }
+  .corner:focus-visible, .sl:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+  .corner.nw { left:6px; top:6px; } .corner.ne { right:6px; top:6px; } .corner.sw { left:6px; bottom:6px; } .corner.se { right:6px; bottom:6px; }
+  .corner.empty { border-style:dashed; color:var(--muted); }
+  .corner.set { border-color:var(--accent); color:var(--accent); }
+  .corner span { position:relative; }
+  .corner::before { content:""; position:absolute; inset:0; background:var(--ghost); transform:scaleY(0); transform-origin:bottom; }
+  .corner.holding::before { transform:scaleY(1); transition:transform .6s linear; }
+  .corner.saved { background:var(--accent); color:var(--accent-ink); border-color:var(--accent); }
+
+  .sl { position:relative; touch-action:none; border-radius:12px; background:var(--well); cursor:pointer; }
+  .sl.off { visibility:hidden; }
+  #tilt { grid-area:1 / 1; } #zoom { grid-area:1 / 3; } #pan { grid-area:2 / 2; }
+  .sl::before { content:""; position:absolute; background:var(--line); border-radius:4px; }
+  .sl.v::before { left:calc(50% - 4px); width:8px; top:34px; bottom:34px; }
+  .sl.h::before { top:calc(50% - 4px); height:8px; left:46px; right:46px; }
+  .sl > i { position:absolute; transform:translate(-50%, -50%); pointer-events:none; border-radius:50%; --f:.5; }
+  .sl.v > i { left:50%; top:calc(34px + (1 - var(--f)) * (100% - 68px)); }
+  .sl.h > i { top:50%; left:calc(46px + var(--f) * (100% - 92px)); }
+  .sl > .ring { width:30px; height:30px; border:3px solid var(--accent); }
+  .sl > .dot { width:16px; height:16px; background:var(--accent); }
+  .sl > .home { border-radius:1px; background:var(--muted); }
+  .sl.v > .home { width:22px; height:3px; } .sl.h > .home { width:3px; height:22px; }
+  .sl > b { position:absolute; font:500 11px var(--mono); color:var(--muted); pointer-events:none; }
+  .sl.v > b { left:0; right:0; text-align:center; } .sl.v > .hi { top:6px; } .sl.v > .lo { bottom:6px; }
+  .sl.h > b { top:calc(50% - 8px); } .sl.h > .lo { left:6px; } .sl.h > .hi { right:6px; }
+  #hint { font-size:13px; color:var(--muted); min-height:1.4em; text-align:center; }
+  .keys { font-size:12px; color:var(--muted); text-align:center; margin:0; }
+  #gone { text-align:center; padding:32px 8px; display:grid; gap:10px; justify-items:center; }
+  #gone h2 { margin:0; font-size:20px; }
+  #gone p { margin:0; color:var(--muted); max-width:30em; }
+  body.gone .readout, body.gone .card, body.gone .keys, body.gone #status { display:none; }
+  @media (hover:none) { .keys { display:none; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <span class="logo" aria-hidden="true"><svg viewBox="50 50 160 160"><rect x="50" y="50" width="160" height="160" rx="36" fill="#0f7c86"/><path d="M78 102V78H102M158 78H182V102M182 158V182H158M102 182H78V158" fill="none" stroke="#fff" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/><circle cx="130" cy="130" r="30" fill="none" stroke="#fff" stroke-opacity=".35" stroke-width="4" stroke-dasharray="6 6"/><circle cx="146" cy="114" r="31" fill="#fff"/><circle cx="146" cy="114" r="16" fill="#0f7c86"/><circle cx="140" cy="108" r="5" fill="#fff"/></svg></span>
+    <div class="title"><h1>PTZ Remote</h1><div id="name">connecting…</div></div>
+    <div id="status">connecting…</div>
+  </header>
+
+  <div class="readout"><span>pan <b id="rpan">–</b></span><span>tilt <b id="rtilt">–</b></span><span>zoom <b id="rzoom">–</b></span></div>
+
+  <section class="card">
+    <div class="compact">
+      <div class="sl v" id="tilt" tabindex="0" role="slider" aria-label="Tilt"></div>
+      <div class="pad" id="pad" role="group" aria-label="Pan and tilt joystick">
+        <div class="base"></div><div class="thumb"></div>
+        <button class="corner nw empty" data-slot="1" aria-label="Position 1"><span>1</span></button>
+        <button class="corner ne" id="home" aria-label="Home position"><span>⌂</span></button>
+        <button class="corner sw empty" data-slot="2" aria-label="Position 2"><span>2</span></button>
+        <button class="corner se empty" data-slot="3" aria-label="Position 3"><span>3</span></button>
+      </div>
+      <div class="sl v" id="zoom" tabindex="0" role="slider" aria-label="Zoom"></div>
+      <div class="sl h" id="pan" tabindex="0" role="slider" aria-label="Pan"></div>
+    </div>
+    <div id="hint" aria-live="polite">Tap 1–3 to go there, hold to save the current view.</div>
+  </section>
+  <p class="keys">Keys: arrows move · +/− zoom · H home · 1–3 positions (hold to save)</p>
+  <section id="gone" hidden aria-live="polite"><h2 id="goneTitle"></h2><p id="goneText"></p></section>
+</main>
+<script>
+const token = location.hash.slice(1);
+const $ = s => document.querySelector(s);
+const AXES = ['pan', 'tilt', 'zoom'];
+let state = null, presets = {}, viewers = 0, rtt = null;
+let target = {}, lastInput = 0, statusError = '', failingSince = null, ended = false;
+
+function setStatus(text, bad) { $('#status').textContent = text; $('#status').classList.toggle('bad', !!bad); }
+const hint = t => { $('#hint').textContent = t; };
+// ngrok's free plan answers browser requests with a warning page unless told not to.
+const headers = { 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json', 'ngrok-skip-browser-warning': '1' };
+const clamp = (v, a) => Math.min(a.max, Math.max(a.min, v));
+
+// failure turns an error response into a short message. Only our server's
+// own plain-text errors are shown; tunnels answer with HTML pages.
+async function failure(res) {
+  if (res.status === 401) return 'this link has a wrong token';
+  if ((res.headers.get('content-type') || '').startsWith('text/plain')) {
+    const text = (await res.text()).trim();
+    if (text && text.length <= 120) return text;
+  }
+  return `no answer from the camera host (HTTP ${res.status})`;
+}
+
+async function post(path, body, keepalive = false) {
+  if (ended) return;
+  const res = await fetch(path, { method: 'POST', headers, body: JSON.stringify(body), keepalive, signal: AbortSignal.timeout(10000) });
+  if (!res.ok) throw new Error(await failure(res));
+}
+
+// The controls give way to an explanation once the session is over or the
+// camera host has been unreachable for LOST_AFTER ms.
+const LOST_AFTER = 8000;
+const GONE = {
+  ended: ['The session has ended', 'The camera host stopped sharing the camera. You can close this page.'],
+  lost: ['Connection lost', 'The camera host can\'t be reached; it may have stopped sharing the camera. You can close this page. It reconnects by itself if the host comes back.'],
+  token: ['This link doesn\'t work', 'The link is incomplete or from an earlier session. Ask for a fresh link.'],
+};
+function showGone(kind) {
+  document.body.classList.toggle('gone', !!kind);
+  $('#gone').hidden = !kind;
+  if (kind) { $('#goneTitle').textContent = GONE[kind][0]; $('#goneText').textContent = GONE[kind][1]; }
+}
+function connectionFailed(message) {
+  failingSince ??= Date.now();
+  statusError = `${message}, reconnecting…`;
+  setStatus(statusError, true);
+  if (Date.now() - failingSince >= LOST_AFTER) showGone('lost');
+}
+function connectionOK() {
+  if (failingSince !== null) showGone(null);
+  failingSince = null; statusError = '';
+}
+
+// Every page long-polls for the next snapshot version, so all viewers see
+// every change, no matter who made it. rtt reports this page's latency.
+// crypto.randomUUID needs HTTPS; getRandomValues also works on plain-HTTP pages behind --listen.
+const viewer = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('');
+// Snapshots must look like ours before they reach the page.
+const isSnapshot = s => s && typeof s.version === 'number' && (s.ended === true || (s.camera && typeof s.camera.name === 'string'));
+let rendered = 0;   // newest snapshot version shown; probes never step back
+const stateURL = since => `/api/state?since=${since}&viewer=${viewer}` + (rtt === null ? '' : `&rtt=${rtt}`);
+async function listen() {
+  let version = 0;
+  for (;;) {
+    try {
+      const res = await fetch(stateURL(version), { headers, cache: 'no-store', signal: AbortSignal.timeout(40000) });
+      if (res.status === 401) { showGone('token'); return; }
+      if (!res.ok) throw new Error(await failure(res));
+      const snap = await res.json().catch(() => null);
+      if (!isSnapshot(snap)) throw new Error('no answer from the camera host');
+      connectionOK();
+      render(snap);
+      if (ended) return;
+      if (snap.version === version) await new Promise(r => setTimeout(r, 1000));  // server busy or timed out
+      version = snap.version;
+    } catch (e) {
+      connectionFailed(e instanceof TypeError || e.name === 'TimeoutError' ? 'offline' : e.message);
+      await new Promise(r => setTimeout(r, 2000));
+    }
+  }
+}
+
+// A probe answers at once, so its duration is the round trip.
+async function probe() {
+  if (ended) return;
+  try {
+    const t0 = performance.now();
+    const res = await fetch(stateURL(0), { headers, cache: 'no-store', signal: AbortSignal.timeout(5000) });
+    if (!res.ok) return;
+    const snap = await res.json();
+    if (!isSnapshot(snap)) return;
+    rtt = Math.round(performance.now() - t0);
+    connectionOK();
+    render(snap);
+  } catch (e) { connectionFailed(e instanceof TypeError || e.name === 'TimeoutError' ? 'offline' : 'no answer from the camera host'); }
+}
+
+// Zoom is shown and steered on a log scale relative to its minimum.
+const factor = v => state?.zoom?.min > 0 ? v / state.zoom.min : 1;
+function norm(k, v) {
+  const a = state[k];
+  if (a.max <= a.min) return .5;
+  if (k === 'zoom' && a.min > 0) return Math.log(v / a.min) / Math.log(a.max / a.min);
+  return (v - a.min) / (a.max - a.min);
+}
+function denorm(k, f) {
+  const a = state[k]; f = Math.min(1, Math.max(0, f));
+  if (k === 'zoom' && a.min > 0) return a.min * Math.pow(a.max / a.min, f);
+  return a.min + f * (a.max - a.min);
+}
+const fmt = (k, v) => k === 'zoom' ? `${factor(v).toFixed(1)}×` : `${Math.round(v)}°`;
+const current = k => target[k] ?? state[k].value;
+
+// Requests are coalesced: at most one in flight per route, the latest body wins.
+function coalesced(path) {
+  let inflight = false, pending = null;
+  return async body => {
+    lastInput = Date.now();
+    pending = { ...pending, ...body };
+    if (inflight) return;
+    inflight = true;
+    while (pending) {
+      const b = pending; pending = null;
+      try { await post(path, b); } catch (e) { hint(e instanceof TypeError ? 'Not sent: no connection.' : e.message); }
+    }
+    inflight = false;
+  };
+}
+const send = coalesced('/api/move');
+const sendDrive = coalesced('/api/drive');
+function setTarget(move) {
+  for (const k in move) if (state?.[k]) move[k] = target[k] = clamp(move[k], state[k]);
+  send(move);
+}
+
+const DRAG_PX = 8;
+// Sliders: drag moves 1:1 with the finger from where the target was, a tap jumps.
+const sliders = {};
+function slider(k, vertical, inset) {
+  const el = $('#' + k);
+  el.innerHTML = '<b class="lo"></b><b class="hi"></b><i class="home"></i><i class="ring"></i><i class="dot"></i>';
+  const parts = { lo: el.querySelector('.lo'), hi: el.querySelector('.hi'), home: el.querySelector('.home'), ring: el.querySelector('.ring'), dot: el.querySelector('.dot') };
+  const along = e => {
+    const r = el.getBoundingClientRect();
+    return vertical ? 1 - (e.clientY - r.top - inset) / (r.height - 2 * inset) : (e.clientX - r.left - inset) / (r.width - 2 * inset);
+  };
+  // A touch only becomes a drag after DRAG_PX, so finger jitter stays a tap.
+  let from = null, startF, moved, x0, y0;
+  el.addEventListener('pointerdown', e => {
+    if (!state?.[k] || !e.isPrimary || e.button !== 0) return;
+    el.setPointerCapture(e.pointerId); from = along(e); startF = norm(k, current(k)); moved = false;
+    x0 = e.clientX; y0 = e.clientY;
+  });
+  el.addEventListener('pointermove', e => {
+    if (from === null || !e.isPrimary) return;
+    const d = along(e) - from;
+    if (Math.hypot(e.clientX - x0, e.clientY - y0) > DRAG_PX) moved = true;
+    if (moved) setTarget({ [k]: denorm(k, startF + d) });
+  });
+  const end = e => { if (from === null || !e.isPrimary) return; if (!moved && e.type === 'pointerup') setTarget({ [k]: denorm(k, along(e)) }); from = null; };
+  el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
+  el.addEventListener('keydown', e => {
+    const dir = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1 }[e.key];
+    if (!dir || !state?.[k]) return;
+    e.preventDefault(); e.stopPropagation();
+    setTarget({ [k]: denorm(k, norm(k, current(k)) + dir * .02) });
+  });
+  sliders[k] = { el, parts };
+}
+slider('tilt', true, 34); slider('zoom', true, 34); slider('pan', false, 46);
+
+// Spring knob: its offset from the centre sets speed, with a gentle curve
+// near the centre and slower moves when zoomed in. The page sends only
+// rates; the server steers the camera, so motion stays smooth on slow links.
+// A held knob renews its rate every DRIVE_RENEW ms, or the server stops.
+const KNOB_R = .34, MAX_SPEED = 60, DRIVE_RENEW = 300;
+let driven = null;   // {pan, tilt, at} last rate sent
+const knob = { x: 0, y: 0, active: false };
+const pad = $('#pad'), thumb = pad.querySelector('.thumb');
+const expo = v => Math.sign(v) * Math.pow(Math.abs(v), 2.2);
+function steer(e) {
+  const r = pad.getBoundingClientRect(), radius = r.width * KNOB_R;
+  let x = (e.clientX - r.left - r.width / 2) / radius, y = (e.clientY - r.top - r.height / 2) / radius;
+  const m = Math.hypot(x, y);
+  if (m > 1) { x /= m; y /= m; }
+  knob.x = x; knob.y = y;
+}
+pad.addEventListener('pointerdown', e => {
+  if ((!state?.pan && !state?.tilt) || !e.isPrimary || e.button !== 0) return;
+  pad.setPointerCapture(e.pointerId); knob.active = true; steer(e);
+});
+pad.addEventListener('pointermove', e => knob.active && e.isPrimary && steer(e));
+// Any way the finger or page can go away stops the drive. A page going away
+// also sends a keepalive stop, which outlives the page.
+const release = () => {
+  if (!knob.active) return;
+  knob.active = false; knob.x = knob.y = 0; driven = null;
+  sendDrive({ pan: 0, tilt: 0 });
+};
+const leave = () => {
+  if (!knob.active) return;
+  release();
+  post('/api/drive', { pan: 0, tilt: 0 }, true).catch(() => {});
+};
+for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) pad.addEventListener(ev, release);
+addEventListener('blur', release);
+addEventListener('pagehide', leave);
+document.addEventListener('visibilitychange', () => document.hidden && leave());
+
+function frame(now) {
+  if (knob.active && state) {
+    const speed = MAX_SPEED / factor(state.zoom?.value ?? 1);
+    const rate = { pan: Math.round(expo(knob.x) * speed * 10) / 10, tilt: Math.round(-expo(knob.y) * speed * 10) / 10 };
+    const changed = !driven || rate.pan !== driven.pan || rate.tilt !== driven.tilt;
+    if (changed || now - driven.at > DRIVE_RENEW) { sendDrive(rate); driven = { ...rate, at: now }; }
+    delete target.pan; delete target.tilt;   // the ring follows the camera while driving
+  }
+  if (!knob.active && Date.now() - lastInput > 1500) target = {};  // follow moves made by others
+  draw();
+  requestAnimationFrame(frame);
+}
+
+function draw() {
+  if (!state) return;
+  for (const k of AXES) {
+    const a = state[k], { el, parts } = sliders[k];
+    el.classList.toggle('off', !a);
+    if (!a) continue;
+    parts.ring.style.setProperty('--f', norm(k, current(k)));
+    parts.dot.style.setProperty('--f', norm(k, a.value));
+    el.setAttribute('aria-valuenow', Math.round(a.value));
+    el.setAttribute('aria-valuetext', fmt(k, a.value));
+    $('#r' + k).textContent = fmt(k, a.value);
+  }
+  const r = pad.clientWidth * KNOB_R;
+  thumb.style.transform = `translate(${knob.x * r}px, ${knob.y * r}px)`;
+  thumb.classList.toggle('on', knob.active);
+}
+
+function render(snap) {
+  if (snap.ended) { ended = true; showGone('ended'); return; }
+  if (snap.version < rendered) return;
+  rendered = snap.version;
+  const s = snap.camera;
+  const sameCamera = state && state.name === s.name && AXES.every(k => !!state[k] === !!s[k]);
+  state = s; presets = snap.presets || {}; viewers = snap.viewers;
+  if (!sameCamera) setup();
+  for (const b of document.querySelectorAll('[data-slot]')) {
+    const set = !!presets[b.dataset.slot];
+    b.classList.toggle('set', set); b.classList.toggle('empty', !set);
+  }
+  if (!statusError) setStatus([viewers > 1 ? `${viewers} viewers` : 'connected', rtt === null ? '' : `${rtt} ms`].filter(Boolean).join(' · '));
+}
+
+// Labels and home ticks depend only on the camera, so they are set once.
+function setup() {
+  $('#name').textContent = state.name;
+  pad.classList.toggle('nopt', !state.pan && !state.tilt);
+  for (const k of AXES) {
+    const a = state[k];
+    if (!a) { $('#r' + k).textContent = '–'; continue; }
+    const { el, parts } = sliders[k];
+    el.setAttribute('aria-valuemin', Math.round(a.min)); el.setAttribute('aria-valuemax', Math.round(a.max));
+    parts.lo.textContent = fmt(k, a.min); parts.hi.textContent = fmt(k, a.max);
+    parts.home.style.setProperty('--f', norm(k, a.default));
+    parts.home.hidden = k === 'zoom';
+  }
+}
+
+function home() {
+  if (!state) return;
+  const pos = {};
+  for (const k of AXES) if (state[k]) pos[k] = state[k].default;
+  setTarget(pos); hint('Home.');
+}
+$('#home').addEventListener('pointerdown', e => e.stopPropagation());
+$('#home').addEventListener('click', home);
+
+async function preset(slot, action) {
+  target = {};
+  try {
+    await post('/api/preset', { slot, action });
+    hint(action === 'save' ? `Saved this view as ${slot}.` : `Going to ${slot}.`);
+  } catch (e) { hint(e instanceof TypeError ? 'Not sent: no connection.' : e.message); }
+}
+function recall(slot) {
+  if (presets[slot]) preset(slot, 'recall');
+  else hint(`${slot} is empty. Hold it to save the current view.`);
+}
+
+// Positions 1–3, by corner button or number key: a short press recalls,
+// holding 600 ms saves the current view.
+const holds = {};
+for (const b of document.querySelectorAll('[data-slot]')) {
+  const slot = b.dataset.slot;
+  let timer = null;
+  const cancel = () => { clearTimeout(timer); timer = null; b.classList.remove('holding'); };
+  const hold = holds[slot] = {
+    start() {
+      if (timer) return;
+      b.classList.add('holding');
+      timer = setTimeout(() => {
+        cancel();
+        b.classList.add('saved'); setTimeout(() => b.classList.remove('saved'), 400);
+        navigator.vibrate?.(30);
+        preset(slot, 'save');
+      }, 600);
+    },
+    end() { if (timer) { cancel(); recall(slot); } },
+    cancel,
+  };
+  b.addEventListener('contextmenu', e => e.preventDefault());
+  b.addEventListener('pointerdown', e => {
+    e.stopPropagation();
+    if (!e.isPrimary || e.button !== 0) return;
+    b.setPointerCapture(e.pointerId); hold.start();
+  });
+  b.addEventListener('pointerup', hold.end);
+  b.addEventListener('pointercancel', cancel);
+  b.addEventListener('click', e => { if (e.detail === 0) recall(slot); });  // Enter/Space on a focused corner
+}
+// By physical key, so 1–3 work with any layout and the number pad.
+const slotKey = e => /^(Digit|Numpad)[1-3]$/.test(e.code) ? e.code.slice(-1) : null;
+addEventListener('keyup', e => holds[slotKey(e)]?.end());
+addEventListener('blur', () => Object.values(holds).forEach(h => h.cancel()));
+
+addEventListener('keydown', e => {
+  if (!state || e.metaKey || e.ctrlKey || e.altKey) return;
+  const step = 3 / factor(state.zoom?.value ?? 1);
+  const zoomBy = dir => state.zoom && setTarget({ zoom: denorm('zoom', norm('zoom', current('zoom')) + dir * .05) });
+  const keys = {
+    ArrowUp: () => state.tilt && setTarget({ tilt: current('tilt') + step }),
+    ArrowDown: () => state.tilt && setTarget({ tilt: current('tilt') - step }),
+    ArrowLeft: () => state.pan && setTarget({ pan: current('pan') - step }),
+    ArrowRight: () => state.pan && setTarget({ pan: current('pan') + step }),
+    '+': () => zoomBy(1), '=': () => zoomBy(1), '-': () => zoomBy(-1), h: home, H: home,
+  };
+  const slot = slotKey(e);
+  if (slot) { e.preventDefault(); if (!e.repeat) holds[slot].start(); }
+  else if (keys[e.key]) { e.preventDefault(); keys[e.key](); }
+});
+
+if (!token) showGone('token');
+else { listen(); probe(); setInterval(probe, 5000); requestAnimationFrame(frame); }
+</script>
+</body>
+</html>
