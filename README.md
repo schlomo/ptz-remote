@@ -32,6 +32,9 @@ Windows (PowerShell):
 irm https://github.com/schlomo/ptz-remote/releases/latest/download/run.ps1 | iex
 ```
 
+No PTZ camera at hand? Add `--camera builtin-demo` (after `sh -s --` for
+the one-liner) for a simulated one.
+
 Ctrl+C ends the session and the link stops working.
 
 ---
@@ -91,7 +94,7 @@ and pass options on: `… | sh -s -- --camera osmo`.
 
 | option | default | meaning |
 |---|---|---|
-| `--camera TEXT` | first motorized PTZ camera | pick a camera by part of its name |
+| `--camera TEXT` | first motorized PTZ camera | pick a camera by part of its name; `builtin-demo` for a simulated one |
 | `--list` | | show cameras with their pan/tilt/zoom ranges and exit |
 | `--tunnel NAME` | `auto` | how people reach you, see below |
 | `--listen ADDR` | | serve plain HTTP on `ADDR` (e.g. `:8080`) instead of a tunnel; with `--tunnel` too, the tunnel forwards to it |

@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/base64"
+	"errors"
 	"flag"
 	"fmt"
 	"log"
@@ -32,7 +33,7 @@ func main() {
 	if len(os.Args) > 2 && superviseArg != "" && os.Args[1] == superviseArg {
 		os.Exit(superviseAgent(os.Args[2:], os.Stdin))
 	}
-	cameraName := flag.String("camera", "", "use the first PTZ camera whose name contains this text")
+	cameraName := flag.String("camera", "", "use the first PTZ camera whose name contains this text, or "+camera.DemoName+" for a simulated one")
 	tunnel := flag.String("tunnel", "auto", "how remote users reach this computer: auto (ngrok, else cloudflared installed, else bundled), ngrok, cloudflared, localhost.run or none")
 	listen := flag.String("listen", "", "listen address; without --tunnel this serves plain HTTP with no tunnel, e.g. :8080 behind your own HTTPS proxy")
 	token := flag.String("token", "", "access token for the remote page (default: random)")
@@ -50,18 +51,25 @@ func main() {
 		for _, c := range cameras {
 			fmt.Print(describe(c))
 		}
-		if err != nil {
-			log.Fatal(err)
+		if err == nil && len(cameras) == 0 {
+			err = camera.ErrNotFound
 		}
-		if len(cameras) == 0 {
-			log.Fatal(camera.ErrNotFound)
+		if err != nil {
+			fail(err)
 		}
 		return
 	}
 	if err := run(*cameraName, *tunnel, *listen, *token); err != nil {
-		fmt.Fprintln(os.Stderr, "error:", err)
-		os.Exit(1)
+		fail(err)
 	}
+}
+
+func fail(err error) {
+	fmt.Fprintln(os.Stderr, "error:", err)
+	if errors.Is(err, camera.ErrNotFound) {
+		fmt.Fprintf(os.Stderr, "to try ptz-remote without a PTZ camera: --camera %s\n", camera.DemoName)
+	}
+	os.Exit(1)
 }
 
 func run(cameraName, tunnelChoice, listen, token string) error {

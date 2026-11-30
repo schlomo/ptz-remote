@@ -12,6 +12,7 @@ go test -race ./...                                       # all tests
 for os in darwin linux windows; do GOOS=$os go vet ./...; done
 go run . --list                                           # cameras and ranges
 go run . --listen 127.0.0.1:8080                          # no tunnel, local page
+go run . --camera builtin-demo --listen 127.0.0.1:8080    # same with the simulated camera
 scripts/build.sh v1.2.3                                   # release binaries into dist/ (macOS only)
 scripts/update-cloudflared.sh [TAG]                       # re-pin the bundled cloudflared
 ```
@@ -40,7 +41,7 @@ the video stream, so video apps keep the camera.
 | `cloudflared*.go` | bundled cloudflared (`bundled` build tag) and its unpacking |
 | `agent_*.go` | starting tunnel agents so they outlive Ctrl+C but never ptz-remote |
 | `status.go` | terminal status line; plain log lines without a TTY |
-| `camera/` | `Camera` interface; UVC over IOKit (darwin, cgo), V4L2 (linux), DirectShow COM (windows) |
+| `camera/` | `Camera` interface; UVC over IOKit (darwin, cgo), V4L2 (linux), DirectShow COM (windows); `demo.go` the simulated `builtin-demo` camera |
 | `web/index.html` | the whole page: one inline `<style>`, one inline `<script>` |
 | `scripts/` | build, release, version, cloudflared pinning — CI only calls these |
 | `docs/` | README images; retake `control-page.png` when the page changes visibly |
@@ -188,6 +189,15 @@ in a browser at phone size (375 px wide) too; touch differs from mouse.
   taps into tiny drags on phones; use pixels.
 - **`cmd | grep -q` under `set -o pipefail`.** `grep -q` exits early, the
   writer gets SIGPIPE and the pipeline fails. Capture output first.
+
+## Testing
+
+`main_e2e_test.go` builds the real binary and drives it with
+`--camera builtin-demo` over HTTP (page, auth, move, drive, presets, SIGTERM)
+on every CI OS; `go test -short` skips it. The demo camera is a full
+`Camera` implementation shaped like the Osmo, moving at a fixed speed, so it
+also serves demos and README screenshots. Server unit tests use their own
+instant `fakeCamera`.
 
 ## Testing gotchas
 

@@ -78,8 +78,12 @@ func releaseAll(cs []candidate) {
 }
 
 // Open opens the first PTZ camera whose name contains selector
-// (case-insensitive); an empty selector matches any PTZ camera.
+// (case-insensitive); an empty selector matches any PTZ camera. DemoName
+// opens the built-in demo camera.
 func Open(selector string) (Camera, error) {
+	if selector == DemoName {
+		return newDemo(), nil
+	}
 	found, err := discover()
 	if err != nil {
 		return nil, err
