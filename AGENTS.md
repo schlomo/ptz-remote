@@ -9,6 +9,7 @@ and do — the one-liner, options, the control page, tunnels — is in
 
 ```bash
 go test -race ./...                                       # all tests
+go test -short ./...                                      # without the tests that build binaries
 for os in darwin linux windows; do GOOS=$os go vet ./...; done
 go run . --list                                           # cameras and ranges
 go run . --listen 127.0.0.1:8080                          # no tunnel, local page
@@ -16,6 +17,8 @@ go run . --camera builtin-demo --listen 127.0.0.1:8080    # same with the simula
 scripts/build.sh v1.2.3                                   # release binaries into dist/ (macOS only)
 scripts/update-cloudflared.sh [TAG]                       # re-pin the cloudflared the launchers fetch
 ```
+
+CI (`.github/workflows/`) only calls `go vet`, `go test` and these scripts.
 
 ## What it is
 
@@ -35,11 +38,13 @@ the video stream, so video apps keep the camera.
 | `tunnels.go` | `--tunnel` plan (`auto` order), fallback while no link is out |
 | `tunnel.go` | localhost.run SSH tunnel, cloudflared runner, DNS wait |
 | `ngrok.go` | runs the user's `ngrok` agent, parses its JSON log |
-| `agent_*.go` | starting tunnel agents so they outlive Ctrl+C but never ptz-remote |
+| `agent_*.go` | starting tunnel agents so they outlive Ctrl+C but never ptz-remote: supervisor (macOS/Linux), job object (Windows) |
 | `status.go` | terminal status line; plain log lines without a TTY |
 | `camera/` | `Camera` interface; UVC over IOKit (darwin, cgo), V4L2 (linux), DirectShow COM (windows); `demo.go` the simulated `builtin-demo` camera |
 | `web/index.html` | the whole page: one inline `<style>`, one inline `<script>` |
-| `scripts/` | build, release, version, cloudflared pinning — CI only calls these |
+| `scripts/` | build, release, version, cloudflared pinning and monthly bump — CI only calls these |
+| `.github/workflows/` | `ci.yml` (test on 3 OSes, release from `main`), `cloudflared.yml` (monthly re-pin) |
+| `testdata/` | `fakecloudflared` for the launcher test |
 | `docs/` | README images; retake `control-page.png` when the page changes visibly |
 | `run.sh`, `run.ps1` | one-liner launchers: fetch latest ptz-remote and pinned cloudflared, verify SHA-256, cache, exec with cloudflared first on PATH |
 
@@ -76,8 +81,9 @@ not the cached state, or the camera jumps back.
 **Ending.** On Ctrl+C or SIGTERM the server sets `ended`, publishes it,
 refuses further changes (410), waits 1.5 s if pages are connected, then
 cancels the context that tears down the tunnel; the background loops finish
-before the camera closes. A second Ctrl+C kills at once. Pages show "session has ended"; after 8 s of failed polls
-they show "connection lost" and keep retrying.
+before the camera closes. A second Ctrl+C kills at once. Pages show
+"session has ended"; after 8 s of failed polls they show "connection lost"
+and keep retrying.
 
 **Tunnels.** `planTunnels` turns `--tunnel` into an ordered list; `auto` is
 ngrok → cloudflared, whichever is on PATH; the one-liners put a pinned
@@ -219,3 +225,10 @@ instant `fakeCamera`.
   not reload the page; add a query string.
 - The camera can be used by several ptz-remote processes at once on macOS;
   parallel tests then see each other's moves.
+- CI runners have no cameras: tests that need one use `builtin-demo`, and
+  nothing may rely on the camera list being non-empty.
+- Windows PowerShell 5.1 started from pwsh (CI's shell) inherits pwsh's
+  `PSModulePath` and loses built-in cmdlets like `Get-FileHash`; the launcher
+  test drops that variable.
+- Don't run `run.ps1` with pwsh on macOS: its final `& $bin` hands the
+  Windows `.exe` to the default app (e.g. Parallels).

@@ -102,14 +102,17 @@ latest ptz-remote and the cloudflared version it pins into a cache directory
 
 ### Options
 
-| option | default | meaning |
-|---|---|---|
-| `--camera TEXT` | first motorized PTZ camera | pick a camera by part of its name; `builtin-demo` for a simulated one |
-| `--list` | | show cameras with their pan/tilt/zoom ranges and exit |
-| `--tunnel NAME` | `auto` | how people reach you, see below |
-| `--listen ADDR` | | serve plain HTTP on `ADDR` (e.g. `:8080`) instead of a tunnel; with `--tunnel` too, the tunnel forwards to it |
-| `--token TEXT` | random | fixed secret for the link (at least 22 characters) |
-| `--version` | | print the version |
+- `--camera NAME` — pick a camera by part of its name, e.g. `osmo`;
+  `builtin-demo` for a simulated one. Default: the first motorized PTZ
+  camera.
+- `--list` — show cameras with their pan/tilt/zoom ranges and exit.
+- `--tunnel NAME` — how people reach you, see [Tunnels](#tunnels). Default:
+  `auto`.
+- `--listen ADDR` — serve plain HTTP on `ADDR`, e.g. `:8080`, instead of a
+  tunnel; with a tunnel set too, the tunnel forwards to it.
+- `--token TEXT` — fixed secret for the link, at least 22 characters.
+  Default: random.
+- `--version` — print the version.
 
 Without `--camera`, cameras with a real motorized head (like the DJI Osmo
 Pocket) win over webcams with digital pan/tilt (like the Logitech BRIO).
@@ -147,7 +150,10 @@ the session like Ctrl+C.
   the `video` group).
 - **Windows** — uses DirectShow.
 
-Saved positions live in your user config directory (`ptz-remote/presets.json`).
+Saved positions live in your user config directory, e.g.
+`~/Library/Application Support/ptz-remote/presets.json` on macOS,
+`~/.config/ptz-remote/presets.json` on Linux and
+`%AppData%\ptz-remote\presets.json` on Windows.
 
 ### Security
 
