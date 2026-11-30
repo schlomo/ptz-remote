@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -124,7 +125,12 @@ func launch(t *testing.T, f *fakeRelease, cache string, args ...string) (string,
 		cmd = exec.CommandContext(ctx, "sh", append([]string{"-s", "--"}, args...)...)
 		cmd.Stdin = mustOpen(t, "run.sh")
 	}
-	cmd.Env = append(os.Environ(),
+	// Windows PowerShell cannot load its own modules from the PSModulePath
+	// that pwsh (CI's shell) passes down; a real console has none of that.
+	env := slices.DeleteFunc(os.Environ(), func(kv string) bool {
+		return strings.HasPrefix(strings.ToUpper(kv), "PSMODULEPATH=")
+	})
+	cmd.Env = append(env,
 		"XDG_CACHE_HOME="+cache, "LOCALAPPDATA="+cache,
 		"PTZ_REMOTE_RELEASE="+f.URL+"/release",
 		"PTZ_REMOTE_CLOUDFLARED_RELEASES="+f.URL+"/cloudflared",
