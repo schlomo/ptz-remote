@@ -3,6 +3,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch: # scripts/bump-cloudflared.sh starts CI after pushing
 
 permissions:
   contents: read
@@ -23,7 +24,7 @@ jobs:
 
   # Trunk-based: every push to main that passes the tests is a release.
   release:
-    if: github.repository == 'schlomo/ptz-remote' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: github.repository == 'schlomo/ptz-remote' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     needs: test
     runs-on: macos-latest
     permissions:

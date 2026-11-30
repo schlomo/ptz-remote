@@ -1,0 +1,21 @@
+name: cloudflared
+on:
+  schedule:
+    - cron: '17 5 1 * *' # monthly
+  workflow_dispatch:
+
+permissions:
+  contents: write # commit the new pin
+  actions: write # start CI for it
+
+jobs:
+  bump:
+    if: github.repository == 'schlomo/ptz-remote'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+      - run: scripts/bump-cloudflared.sh
+        env:
+          GH_TOKEN: ${{ github.token }}

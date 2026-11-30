@@ -37,10 +37,11 @@ else can do nothing beyond loading the static page.
   8 KiB headers); at most 64 parked long polls (extra polls answer
   immediately), at most 32 tracked viewers (oldest forgotten), at most 64
   concurrent tunnel channels. Camera access is serialized.
-- **Bundled cloudflared:** pinned release, verified at build time against
-  GitHub's SHA256 digests and (macOS) Cloudflare's signing team ID, embedded
-  gzipped, and unpacked once to the user cache dir under a name that includes
-  its hash.
+- **Launchers:** `run.sh` and `run.ps1` take ptz-remote's SHA-256 from the
+  release's `SHA256SUMS` and cloudflared's from the release's
+  `cloudflared.lock` (GitHub's digests of Cloudflare's assets, pinned by
+  `scripts/update-cloudflared.sh`) and refuse any download that differs.
+  ptz-remote itself runs whatever `ngrok` or `cloudflared` is first on PATH.
 - **ngrok:** runs the user's `ngrok` agent, which reads its own credentials;
   ptz-remote never sees them. Only HTTPS URLs with a plain hostname are
   announced; ngrok error text is printed escaped. Free ngrok URLs contain the

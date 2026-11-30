@@ -22,16 +22,6 @@ func fakeClients(t *testing.T, installed ...string) {
 	}
 }
 
-func fakeBundle(t *testing.T, bundled bool) {
-	t.Helper()
-	orig, origVersion := bundledCloudflared, bundledCloudflaredVersion
-	t.Cleanup(func() { bundledCloudflared, bundledCloudflaredVersion = orig, origVersion })
-	bundledCloudflared, bundledCloudflaredVersion = nil, ""
-	if bundled {
-		bundledCloudflared, bundledCloudflaredVersion = []byte("gz"), "2026.1.0"
-	}
-}
-
 func names(plan []tunnel) string {
 	var n []string
 	for _, t := range plan {
@@ -44,28 +34,24 @@ func TestPlanTunnels(t *testing.T) {
 	for _, c := range []struct {
 		choice    string
 		installed []string
-		bundled   bool
 		want      string // "" with wantErr false: no tunnel
 		wantErr   bool
 	}{
-		{"auto", []string{"ngrok", "cloudflared"}, true, "ngrok, cloudflared (installed), cloudflared (bundled 2026.1.0)", false},
-		{"auto", nil, true, "cloudflared (bundled 2026.1.0)", false},
-		{"auto", []string{"cloudflared"}, false, "cloudflared (installed)", false},
-		{"auto", nil, false, "", true},
-		{"cloudflared", []string{"ngrok", "cloudflared"}, true, "cloudflared (installed)", false},
-		{"cloudflared", nil, true, "cloudflared (bundled 2026.1.0)", false},
-		{"cloudflared", nil, false, "", true},
-		{"ngrok", nil, true, "", true},
-		{"ngrok", []string{"ngrok"}, false, "ngrok", false},
-		{"localhost.run", nil, false, "localhost.run", false},
-		{"none", []string{"ngrok"}, true, "", false},
-		{"carrier-pigeon", nil, true, "", true},
+		{"auto", []string{"ngrok", "cloudflared"}, "ngrok, cloudflared", false},
+		{"auto", []string{"cloudflared"}, "cloudflared", false},
+		{"auto", nil, "", true},
+		{"cloudflared", []string{"ngrok", "cloudflared"}, "cloudflared", false},
+		{"cloudflared", []string{"ngrok"}, "", true},
+		{"ngrok", nil, "", true},
+		{"ngrok", []string{"ngrok"}, "ngrok", false},
+		{"localhost.run", nil, "localhost.run", false},
+		{"none", []string{"ngrok"}, "", false},
+		{"carrier-pigeon", nil, "", true},
 	} {
 		fakeClients(t, c.installed...)
-		fakeBundle(t, c.bundled)
 		plan, err := planTunnels(c.choice)
 		if (err != nil) != c.wantErr || names(plan) != c.want {
-			t.Errorf("%s with %v, bundled %v: got [%s] %v, want [%s]", c.choice, c.installed, c.bundled, names(plan), err, c.want)
+			t.Errorf("%s with %v: got [%s] %v, want [%s]", c.choice, c.installed, names(plan), err, c.want)
 		}
 	}
 }

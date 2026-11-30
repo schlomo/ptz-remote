@@ -34,7 +34,7 @@ func main() {
 		os.Exit(superviseAgent(os.Args[2:], os.Stdin))
 	}
 	cameraName := flag.String("camera", "", "use the first PTZ camera whose name contains this text, or "+camera.DemoName+" for a simulated one")
-	tunnel := flag.String("tunnel", "auto", "how remote users reach this computer: auto (ngrok, else cloudflared installed, else bundled), ngrok, cloudflared, localhost.run or none")
+	tunnel := flag.String("tunnel", "auto", "how remote users reach this computer: auto (ngrok, else cloudflared, from PATH), ngrok, cloudflared, localhost.run or none")
 	listen := flag.String("listen", "", "listen address; without --tunnel this serves plain HTTP with no tunnel, e.g. :8080 behind your own HTTPS proxy")
 	token := flag.String("token", "", "access token for the remote page (default: random)")
 	list := flag.Bool("list", false, "list PTZ cameras with their pan/tilt/zoom ranges and exit")

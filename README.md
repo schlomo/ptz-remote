@@ -86,9 +86,19 @@ chmod +x ~/.local/bin/ptz-remote
 ```
 
 Binaries: `darwin-arm64`, `darwin-amd64`, `linux-amd64`, `linux-arm64`,
-`windows-amd64.exe`, `windows-arm64.exe`. To update, download again. The
-one-liners above fetch the latest release into a cache directory on each run
-and pass options on: `… | sh -s -- --camera osmo`.
+`windows-amd64.exe`, `windows-arm64.exe`. To update, download again.
+
+An installed ptz-remote needs a tunnel client on PATH, see [Tunnels](#tunnels).
+We recommend the [ngrok agent](https://ngrok.com/download) with a free ngrok
+account for the best performance. Otherwise use Cloudflare's cloudflared,
+which needs no account: `brew install cloudflared`,
+`winget install Cloudflare.cloudflared` or
+[other ways](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/).
+
+The one-liners above need nothing installed: on each run they fetch the
+latest ptz-remote and the cloudflared version it pins into a cache directory
+(once per version), verify both by SHA-256 and pass options on:
+`… | sh -s -- --camera osmo`.
 
 ### Options
 
@@ -108,14 +118,14 @@ Pocket) win over webcams with digital pan/tilt (like the Logitech BRIO).
 
 `auto` uses the first of these that works:
 
-1. **ngrok**, if you have the [ngrok agent](https://ngrok.com/download) set
-   up (`ngrok config add-authtoken …` or `NGROK_AUTHTOKEN`). Fastest: the link
-   is up in a second. Visitors click through ngrok's notice page once, the
-   free plan allows about 20,000 requests a month (an open page makes about
+1. **ngrok** (recommended), if you have the [ngrok agent](https://ngrok.com/download)
+   set up with a free account (`ngrok config add-authtoken …` or
+   `NGROK_AUTHTOKEN`). Best performance: the link is up in a second and
+   steering felt smoothest in our tests. Visitors click through ngrok's
+   notice page once, the free plan allows about 20,000 requests a month (an open page makes about
    900 an hour), and free links contain your public IP address.
-2. **cloudflared**, if installed.
-3. **cloudflared bundled** in ptz-remote — nothing to install, no account.
-   The link appears after 10–40 s, once it works worldwide.
+2. **cloudflared** — otherwise; needs no account, the one-liners bring it along. The
+   link appears after 10–40 s, once it works worldwide.
 
 `--tunnel ngrok`, `cloudflared` or `localhost.run` (SSH, port 22) force one;
 `none` serves plain HTTP on `:8080`.
@@ -152,7 +162,4 @@ See [AGENTS.md](AGENTS.md) — written for humans and AI agents alike.
 
 ## License
 
-[Apache License 2.0](LICENSE). Release binaries bundle the unmodified
-official [cloudflared](https://github.com/cloudflare/cloudflared) (Apache
-License 2.0, © Cloudflare, Inc.); its license ships with every release as
-`cloudflared-LICENSE.txt`.
+[Apache License 2.0](LICENSE).

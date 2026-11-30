@@ -14,11 +14,8 @@ go run . --list                                           # cameras and ranges
 go run . --listen 127.0.0.1:8080                          # no tunnel, local page
 go run . --camera builtin-demo --listen 127.0.0.1:8080    # same with the simulated camera
 scripts/build.sh v1.2.3                                   # release binaries into dist/ (macOS only)
-scripts/update-cloudflared.sh [TAG]                       # re-pin the bundled cloudflared
+scripts/update-cloudflared.sh [TAG]                       # re-pin the cloudflared the launchers fetch
 ```
-
-`go run` builds without the bundled cloudflared (no `bundled` build tag), so
-`--tunnel auto` uses ngrok or a `cloudflared` on PATH.
 
 ## What it is
 
@@ -38,14 +35,13 @@ the video stream, so video apps keep the camera.
 | `tunnels.go` | `--tunnel` plan (`auto` order), fallback while no link is out |
 | `tunnel.go` | localhost.run SSH tunnel, cloudflared runner, DNS wait |
 | `ngrok.go` | runs the user's `ngrok` agent, parses its JSON log |
-| `cloudflared*.go` | bundled cloudflared (`bundled` build tag) and its unpacking |
 | `agent_*.go` | starting tunnel agents so they outlive Ctrl+C but never ptz-remote |
 | `status.go` | terminal status line; plain log lines without a TTY |
 | `camera/` | `Camera` interface; UVC over IOKit (darwin, cgo), V4L2 (linux), DirectShow COM (windows); `demo.go` the simulated `builtin-demo` camera |
 | `web/index.html` | the whole page: one inline `<style>`, one inline `<script>` |
 | `scripts/` | build, release, version, cloudflared pinning — CI only calls these |
 | `docs/` | README images; retake `control-page.png` when the page changes visibly |
-| `run.sh`, `run.ps1` | one-liner launchers: download latest release, verify SHA256, cache, exec |
+| `run.sh`, `run.ps1` | one-liner launchers: fetch latest ptz-remote and pinned cloudflared, verify SHA-256, cache, exec with cloudflared first on PATH |
 
 ## Architecture
 
@@ -84,7 +80,8 @@ before the camera closes. A second Ctrl+C kills at once. Pages show "session has
 they show "connection lost" and keep retrying.
 
 **Tunnels.** `planTunnels` turns `--tunnel` into an ordered list; `auto` is
-ngrok (agent on PATH) → cloudflared on PATH → bundled cloudflared.
+ngrok → cloudflared, whichever is on PATH; the one-liners put a pinned
+cloudflared first on PATH.
 `runTunnels` moves to the next one only while no link has been announced; a
 tunnel failing after its link is out ends the session, since that link is
 dead. Every tunnel forwards to the hardened local `http.Server` (timeouts,
@@ -113,9 +110,8 @@ only the share link.
   reaches the terminal (announced URLs must be HTTPS with a plain hostname).
 - Credentials are pure injection: ngrok reads its own config or
   `NGROK_AUTHTOKEN`; this code never reads, parses or passes them.
-- The bundled cloudflared is pinned in `scripts/cloudflared.lock` and
-  verified at build time; macOS archives also by Cloudflare's signing team
-  ID `68WVV388M8`.
+- The cloudflared the launchers fetch is pinned in `scripts/cloudflared.lock`
+  (published with each release) and verified by SHA-256 before it runs.
 
 ## Releases
 
@@ -124,9 +120,14 @@ released. `scripts/version.sh` derives `VERSION` (major.minor) plus the
 number of commits since `VERSION` last changed as patch; edit `VERSION` to
 start a new line at .0. `scripts/release.sh` builds on macOS (cgo for IOKit,
 cross-compiles everything else) and creates the GitHub release with the
-binaries, `SHA256SUMS`, `cloudflared-LICENSE.txt`, `run.sh` and `run.ps1`;
+binaries, `SHA256SUMS`, `cloudflared.lock`, `run.sh` and `run.ps1`;
 it does nothing if the release exists. Keep logic in scripts, not in the
 workflow YAML.
+
+On the 1st of each month `.github/workflows/cloudflared.yml` runs
+`scripts/bump-cloudflared.sh`: it re-pins the latest cloudflared and, if that
+changed the lock, commits it to `main` and starts CI there (pushes with
+`GITHUB_TOKEN` start no workflows), which releases it.
 
 ## Verifying on hardware
 
@@ -152,6 +153,10 @@ in a browser at phone size (375 px wide) too; touch differs from mouse.
   default it is out: ~1 s round trips, 30 s stalls, new URL after reconnect.
 - **cloudflared as a Go library.** Not published as one; needs its `replace`
   directives (forked quic-go) copied and maintained.
+- **cloudflared embedded in the binary.** Tripled the binary size, needed a
+  build tag, unpacking, license redistribution and a ptz-remote release for
+  every cloudflared update. The launchers fetch it instead; installed users
+  get it from their package manager.
 - **Checksums from cloudflared release notes.** Wrong for the macOS archives
   (computed before signing). Pin GitHub's asset digests instead.
 - **ngrok Go SDK.** Takes the token only from code or `NGROK_AUTHTOKEN`, not
@@ -192,7 +197,12 @@ in a browser at phone size (375 px wide) too; touch differs from mouse.
 
 ## Testing
 
-`main_e2e_test.go` builds the real binary and drives it with
+`launcher_test.go` serves a fake release (this checkout's binary and a fake
+cloudflared from `testdata/fakecloudflared`) and runs `run.sh` via
+`sh -s --` or `run.ps1` via Windows PowerShell, as the one-liners do: fetch,
+cache, checksum refusal, options with spaces, cloudflared on PATH.
+`PTZ_REMOTE_RELEASE` and `PTZ_REMOTE_CLOUDFLARED_RELEASES` point the
+launchers at it. `main_e2e_test.go` builds the real binary and drives it with
 `--camera builtin-demo` over HTTP (page, auth, move, drive, presets, SIGTERM)
 on every CI OS; `go test -short` skips it. The demo camera is a full
 `Camera` implementation shaped like the Osmo, moving at a fixed speed, so it

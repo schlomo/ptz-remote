@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Pins the cloudflared release that build.sh bundles: writes its version and
+# Pins the cloudflared release that run.sh and run.ps1 fetch (published with
+# each release as cloudflared.lock): writes its version and
 # GitHub's SHA256 digest of each asset to scripts/cloudflared.lock. The sums
 # in Cloudflare's release notes are not used: for the macOS archives they
 # predate code signing and never match. Usage: scripts/update-cloudflared.sh [TAG]
@@ -16,7 +17,7 @@ release=$(gh api "repos/cloudflare/cloudflared/releases/tags/$tag")
 assets=(cloudflared-darwin-amd64.tgz cloudflared-darwin-arm64.tgz cloudflared-linux-amd64 cloudflared-linux-arm64 cloudflared-windows-amd64.exe)
 
 {
-  echo "# cloudflared bundled into release builds; regenerate with scripts/update-cloudflared.sh"
+  echo "# cloudflared that run.sh and run.ps1 fetch; regenerate with scripts/update-cloudflared.sh"
   echo "version $tag"
   for asset in "${assets[@]}"; do
     sum=$(jq -r --arg a "$asset" '.assets[] | select(.name == $a) | .digest // empty' <<<"$release")

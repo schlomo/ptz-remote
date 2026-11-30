@@ -43,7 +43,10 @@ func loadPresets(path, cameraName string) (*presetStore, error) {
 	if err == nil {
 		err = json.Unmarshal(data, &p.all)
 	}
-	if err != nil || p.all == nil {
+	if err == nil && p.all == nil {
+		err = errors.New("no presets in it")
+	}
+	if err != nil {
 		log.Printf("ignoring unreadable presets file %q: %v", path, err)
 		p.all = map[string]map[string]camera.Move{}
 	}

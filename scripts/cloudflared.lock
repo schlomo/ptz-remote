@@ -1,4 +1,4 @@
-# cloudflared bundled into release builds; regenerate with scripts/update-cloudflared.sh
+# cloudflared that run.sh and run.ps1 fetch; regenerate with scripts/update-cloudflared.sh
 version 2026.11.2
 6153d9ec629174882a3adbff2f7dc5a24b4f3bdd7ccc38eaa84fba26eb890311  cloudflared-darwin-amd64.tgz
 f6d58eeec91ad1ec5fd1f7e4a587303772929b2625be5d24068033851c36ff55  cloudflared-darwin-arm64.tgz
