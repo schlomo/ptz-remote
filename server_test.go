@@ -3,9 +3,12 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"log"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -367,5 +370,34 @@ func TestEndedSessionRefusesChanges(t *testing.T) {
 		if res := do(t, ts, "POST", path, testToken, body); res.StatusCode != http.StatusGone {
 			t.Errorf("%s after end: %d, want 410", path, res.StatusCode)
 		}
+	}
+}
+
+func TestCameraTroubleLogsOnlyLastingFailures(t *testing.T) {
+	var out strings.Builder
+	log.SetOutput(&out)
+	t.Cleanup(func() { log.SetOutput(os.Stderr) })
+	var c cameraTrouble
+	t0 := time.Now()
+	aborted := errors.New("aborted")
+
+	if c.failed(aborted, t0) || c.failed(aborted, t0.Add(time.Second)) {
+		t.Fatal("a short hiccup counts as trouble")
+	}
+	c.ok()
+	if out.Len() != 0 {
+		t.Fatalf("hiccup was logged: %q", out.String())
+	}
+
+	if c.failed(aborted, t0) || !c.failed(aborted, t0.Add(troubleAfter)) {
+		t.Fatal("lasting failure not reported")
+	}
+	c.failed(aborted, t0.Add(troubleAfter+time.Second))
+	c.ok()
+	if got := strings.Count(out.String(), "camera: aborted"); got != 1 {
+		t.Fatalf("logged %d times: %q", got, out.String())
+	}
+	if !strings.Contains(out.String(), "working again") {
+		t.Fatalf("recovery not logged: %q", out.String())
 	}
 }

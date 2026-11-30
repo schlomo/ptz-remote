@@ -1,4 +1,4 @@
-// ptz-remote lets a remote meeting participant steer the PTZ webcam attached
+// ptz-remote lets anyone holding a link steer the PTZ camera attached
 // to this computer through a web page, without accounts or installs.
 package main
 
@@ -29,6 +29,9 @@ var version = "dev"
 const minTokenLength = 22
 
 func main() {
+	if len(os.Args) > 2 && superviseArg != "" && os.Args[1] == superviseArg {
+		os.Exit(superviseAgent(os.Args[2:], os.Stdin))
+	}
 	cameraName := flag.String("camera", "", "use the first PTZ camera whose name contains this text")
 	tunnel := flag.String("tunnel", "auto", "how remote users reach this computer: auto (ngrok, else cloudflared installed, else bundled), ngrok, cloudflared, localhost.run or none")
 	listen := flag.String("listen", "", "listen address; without --tunnel this serves plain HTTP with no tunnel, e.g. :8080 behind your own HTTPS proxy")
@@ -156,8 +159,7 @@ func run(cameraName, tunnelChoice, listen, token string) error {
 	} else {
 		err = runTunnels(ctx, tunnels, localURL, ln.Addr().String(), func(publicURL string) {
 			link := publicURL + "/#" + token
-			log.Printf("share this link with the remote participants (anyone who has it can steer the camera,\n"+
-				"so keep this terminal off the projector):\n\n    %s\n", link)
+			log.Printf("share this link; anyone who has it can steer the camera, so keep it off shared screens:\n\n    %s\n", link)
 			share(link)
 		}, status)
 	}

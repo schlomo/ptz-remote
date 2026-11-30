@@ -25,7 +25,7 @@ One Go binary: finds a PTZ camera, serves an embedded control page over
 HTTP on 127.0.0.1, and exposes it through a tunnel. Every page holding the
 link (a random token in the URL fragment) shares control and sees all
 changes. It sends only UVC pan/tilt/zoom control requests and never opens
-the video stream, so the meeting app keeps the camera.
+the video stream, so video apps keep the camera.
 
 ## Layout
 
@@ -38,10 +38,12 @@ the video stream, so the meeting app keeps the camera.
 | `tunnel.go` | localhost.run SSH tunnel, cloudflared runner, DNS wait |
 | `ngrok.go` | runs the user's `ngrok` agent, parses its JSON log |
 | `cloudflared*.go` | bundled cloudflared (`bundled` build tag) and its unpacking |
+| `agent_*.go` | starting tunnel agents so they outlive Ctrl+C but never ptz-remote |
 | `status.go` | terminal status line; plain log lines without a TTY |
 | `camera/` | `Camera` interface; UVC over IOKit (darwin, cgo), V4L2 (linux), DirectShow COM (windows) |
 | `web/index.html` | the whole page: one inline `<style>`, one inline `<script>` |
 | `scripts/` | build, release, version, cloudflared pinning — CI only calls these |
+| `docs/` | README images; retake `control-page.png` when the page changes visibly |
 | `run.sh`, `run.ps1` | one-liner launchers: download latest release, verify SHA256, cache, exec |
 
 ## Architecture
@@ -55,7 +57,9 @@ speaks UVC class requests (GET_CUR/MIN/MAX/RES/DEF, SET_CUR) for selectors
 PanTilt Absolute 0x0D and Zoom Absolute 0x0B on the device's default pipe,
 with the camera terminal ID parsed from the configuration descriptor
 (fixtures in `camera/testdata`). Requests retry 3× because the Osmo answers
-`kIOReturnAborted` every few seconds.
+`kIOReturnAborted` (`0xe00002eb`) every few seconds; even then a read fails
+now and then, so the background loops log camera errors only after 2 s of
+failures (`cameraTrouble`).
 
 **State sharing.** The server keeps one `snapshot` (camera state, presets,
 viewer count, `ended`) with a version. Pages long-poll `GET /api/state?since=N`
@@ -161,6 +165,18 @@ in a browser at phone size (375 px wide) too; touch differs from mouse.
   for up to a second.
 - **Number keys by `e.key`.** Non-US layouts and Shift change it; use
   `e.code` (`Digit1`, `Numpad1`).
+- **Tunnel agents in our process group.** Ctrl+C in a terminal reaches the
+  whole group, so ngrok/cloudflared quit before pages learn the session
+  ended.
+- **Tunnel agents merely in their own process group.** Then a `kill -9` of
+  ptz-remote leaves them running. On macOS/Linux, `agentCommand` starts
+  ptz-remote itself as a supervisor (`__supervise-agent`) in a new process
+  group; it stops the agent when its stdin closes, which the kernel does
+  however ptz-remote ends. Linux `Pdeathsig` is no answer: it is tied to the
+  forking thread and macOS lacks it. On Windows a kill-on-close job object
+  does the same.
+- **Logging every failed camera read.** The Osmo aborts single requests even
+  after retries; that is noise, not trouble.
 - **`exit` in `run.ps1`.** Under `irm | iex` it closes the user's PowerShell.
   `??` breaks Windows PowerShell 5.1.
 - **`crypto.randomUUID` / `crypto.subtle` in the page.** Unavailable on

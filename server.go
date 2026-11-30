@@ -76,21 +76,43 @@ type server struct {
 	drive   drive
 	ended   bool
 
-	cameraErrors quietLog
+	watchTrouble, steerTrouble cameraTrouble
 }
 
-// quietLog logs camera errors from the background loops without flooding:
-// a repeated message is logged at most once a minute.
-type quietLog struct {
-	last string
-	at   time.Time
+// troubleAfter is how long camera requests must keep failing before a
+// background loop reports it. The Osmo aborts a request now and then, even
+// after retries; the next one works.
+const troubleAfter = 2 * time.Second
+
+// cameraTrouble tracks failing camera requests of one background loop. It
+// logs only lasting failures, a repeated message at most once a minute, and
+// when the camera works again.
+type cameraTrouble struct {
+	since, reported time.Time
+	last            string
 }
 
-func (q *quietLog) log(err error) {
-	if msg := err.Error(); msg != q.last || time.Since(q.at) > time.Minute {
-		log.Printf("camera: %v", err)
-		q.last, q.at = msg, time.Now()
+// failed records err and reports whether the camera has been failing for
+// troubleAfter.
+func (c *cameraTrouble) failed(err error, now time.Time) bool {
+	if c.since.IsZero() {
+		c.since = now
 	}
+	if now.Sub(c.since) < troubleAfter {
+		return false
+	}
+	if msg := err.Error(); msg != c.last || now.Sub(c.reported) > time.Minute {
+		log.Printf("camera: %v", err)
+		c.last, c.reported = msg, now
+	}
+	return true
+}
+
+func (c *cameraTrouble) ok() {
+	if !c.reported.IsZero() {
+		log.Print("camera: working again")
+	}
+	*c = cameraTrouble{}
 }
 
 // drive steers pan/tilt at a constant rate. The camera runs to any absolute
@@ -299,9 +321,10 @@ func (s *server) steer(ctx context.Context) {
 			return
 		case <-t.C:
 			s.mu.Lock()
-			if err := s.driveStepLocked(time.Now()); err != nil {
+			if err := s.driveStepLocked(time.Now()); err == nil {
+				s.steerTrouble.ok()
+			} else if s.steerTrouble.failed(err, time.Now()) {
 				s.stopDriveLocked() // the page renews it if the camera recovers
-				s.cameraErrors.log(err)
 			}
 			s.mu.Unlock()
 		}
@@ -391,8 +414,10 @@ func (s *server) watch(ctx context.Context, every time.Duration) {
 		case <-t.C:
 			s.mu.Lock()
 			s.expireViewersLocked()
-			if err := s.refreshLocked(); err != nil {
-				s.cameraErrors.log(err)
+			if err := s.refreshLocked(); err == nil {
+				s.watchTrouble.ok()
+			} else {
+				s.watchTrouble.failed(err, time.Now())
 			}
 			s.mu.Unlock()
 		}

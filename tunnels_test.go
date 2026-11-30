@@ -87,3 +87,15 @@ func TestRunTunnelsFallsBackOnlyBeforeALinkIsOut(t *testing.T) {
 		t.Fatalf("last failure not reported: %v", err)
 	}
 }
+
+func TestTunnelStoppingByItselfIsReportedReadably(t *testing.T) {
+	quits := tunnel{"quits", func(_ context.Context, _, _ string, announce func(string)) error {
+		announce("https://up.example")
+		return nil
+	}}
+	status := &statusLine{out: &strings.Builder{}}
+	err := runTunnels(context.Background(), []tunnel{quits}, "", "", func(string) {}, status)
+	if err == nil || err.Error() != "quits: stopped by itself" {
+		t.Fatalf("got %v", err)
+	}
+}

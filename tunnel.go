@@ -9,7 +9,6 @@ import (
 	"io"
 	"log"
 	"net"
-	"os/exec"
 	"regexp"
 	"strings"
 	"sync"
@@ -218,12 +217,15 @@ var cloudflaredURL = regexp.MustCompile(`https://[a-z0-9-]+\.trycloudflare\.com`
 // runCloudflared starts a Cloudflare quick tunnel to localURL with the
 // cloudflared binary at path.
 func runCloudflared(ctx context.Context, path, localURL string, announce func(string)) error {
-	cmd := exec.CommandContext(ctx, path, "tunnel", "--no-autoupdate", "--url", localURL)
+	cmd, err := agentCommand(ctx, path, "tunnel", "--no-autoupdate", "--url", localURL)
+	if err != nil {
+		return err
+	}
 	stderr, err := cmd.StderrPipe()
 	if err != nil {
 		return err
 	}
-	if err := cmd.Start(); err != nil {
+	if err := startAgent(cmd); err != nil {
 		return err
 	}
 	// DNS waits end with this cloudflared, so a dead tunnel's link is never

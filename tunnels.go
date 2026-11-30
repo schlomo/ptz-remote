@@ -95,6 +95,9 @@ func runTunnels(ctx context.Context, plan []tunnel, localURL, localAddr string, 
 			}
 			announce(url)
 		})
+		if err == nil {
+			err = errors.New("stopped by itself")
+		}
 		switch {
 		case ctx.Err() != nil:
 			return nil

@@ -1,11 +1,26 @@
 # <img src="logo.svg" width="40" align="top" alt=""> ptz-remote
 
-Let people in a video call steer the PTZ webcam on your computer from their
-browser. You run one command and paste the link it prints into the meeting
-chat; they need no account and no install. Works next to Google Meet, Zoom,
-Teams or whatever carries the video.
+Easy, secure remote control for the PTZ camera on your computer. Run
+ptz-remote, share the link it prints, and whoever has the link steers the
+camera from any browser: no account, no install, no video passing through.
 
-macOS / Linux:
+<img src="docs/control-page.png" width="400" alt="The control page: tilt slider left, pan slider below, zoom slider right, a steering knob in the middle and saved positions 1–3 in the corners">
+
+Where it comes in handy:
+
+- **Video calls** — remote participants point your camera at the whiteboard
+  or whoever is speaking, next to Google Meet, Zoom, Teams or any other app.
+- **Teaching, demos, labs** — remote viewers look around a setup on their own.
+- **Your phone as a remote** — steer the camera on your desk from across the
+  room.
+
+Install it once ([Installing](#installing)) and run:
+
+```bash
+ptz-remote
+```
+
+Or try it right away without installing, on macOS / Linux:
 
 ```bash
 curl -fsSL https://github.com/schlomo/ptz-remote/releases/latest/download/run.sh | sh
@@ -23,12 +38,16 @@ Ctrl+C ends the session and the link stops working.
 
 ## Using it
 
-The command finds your PTZ camera, opens a public HTTPS link and prints it:
+ptz-remote finds your PTZ camera, opens a public HTTPS link and prints it:
 
 ```
-share this link with the remote participants …
-    https://….trycloudflare.com/#Xy…
-viewers: 2 connected | latency: 80-140 ms, avg 104 ms
+10:05:17 camera: "OsmoPocket4P-ANHWP6U006YBQA"
+10:05:17 local control page: http://127.0.0.1:49321/#KstSUgtuGWbNLpD3-D_Hww
+10:05:22 tunnel: ngrok is up
+10:05:22 share this link; anyone who has it can steer the camera, so keep it off shared screens:
+
+    https://xxxx-xxxx-xxxx.ngrok-free.app/#KstSUgtuGWbNLpD3-D_Hww
+viewers: 2 connected | latency: 32-149 ms, avg 90 ms
 ```
 
 Everyone with the link shares control and sees every change live, including
@@ -50,14 +69,25 @@ a new link.
 When you end the session, open pages say so. If your computer just drops off,
 pages show "connection lost" and reconnect by themselves when it is back.
 
-### Options
+## Installing
 
-Pass options after `sh -s --`, e.g. `… | sh -s -- --camera osmo`, or to the
-binary directly. In PowerShell:
+ptz-remote is a single binary. Download the one for your system from the
+[latest release](https://github.com/schlomo/ptz-remote/releases/latest)
+(checksums in `SHA256SUMS`) and put it on your PATH, e.g. on an Apple
+Silicon Mac:
 
-```powershell
-& ([scriptblock]::Create((irm https://github.com/schlomo/ptz-remote/releases/latest/download/run.ps1))) --camera osmo
+```bash
+mkdir -p ~/.local/bin
+curl -fsSL -o ~/.local/bin/ptz-remote https://github.com/schlomo/ptz-remote/releases/latest/download/ptz-remote-darwin-arm64
+chmod +x ~/.local/bin/ptz-remote
 ```
+
+Binaries: `darwin-arm64`, `darwin-amd64`, `linux-amd64`, `linux-arm64`,
+`windows-amd64.exe`, `windows-arm64.exe`. To update, download again. The
+one-liners above fetch the latest release into a cache directory on each run
+and pass options on: `… | sh -s -- --camera osmo`.
+
+### Options
 
 | option | default | meaning |
 |---|---|---|
@@ -89,11 +119,12 @@ Pocket) win over webcams with digital pan/tilt (like the Logitech BRIO).
 
 ### Running as a service or in a container
 
-`--listen :8080` serves plain HTTP without a tunnel, for running behind your
-own HTTPS reverse proxy. When stdout is not a terminal it carries only the
-link, one line, and stderr gets plain log lines; `ptz-remote > link.txt`
-keeps the link where a script can pick it up. SIGTERM ends the session like
-Ctrl+C.
+For a permanent setup with a link that never changes, run
+`ptz-remote --listen :8080 --token <secret>` behind your own HTTPS reverse
+proxy; the link is then `https://<your proxy>/#<secret>`. When stdout is not
+a terminal it carries only the link, one line, and stderr gets plain log
+lines, so `ptz-remote > link.txt` hands the link to a script. SIGTERM ends
+the session like Ctrl+C.
 
 ### Platforms
 

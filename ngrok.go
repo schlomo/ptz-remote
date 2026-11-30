@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"log"
 	"net/url"
-	"os/exec"
 	"regexp"
 )
 
@@ -14,12 +13,15 @@ import (
 // (`ngrok config add-authtoken` or NGROK_AUTHTOKEN); this program never sees
 // them.
 func runNgrok(ctx context.Context, path, localURL string, announce func(string)) error {
-	cmd := exec.CommandContext(ctx, path, "http", localURL, "--log", "stdout", "--log-format", "json")
+	cmd, err := agentCommand(ctx, path, "http", localURL, "--log", "stdout", "--log-format", "json")
+	if err != nil {
+		return err
+	}
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
 		return err
 	}
-	if err := cmd.Start(); err != nil {
+	if err := startAgent(cmd); err != nil {
 		return err
 	}
 	announced := map[string]bool{}
