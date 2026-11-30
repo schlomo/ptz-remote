@@ -33,8 +33,9 @@ func TestBinaryWithDemoCamera(t *testing.T) {
 	}
 
 	cmd := exec.Command(bin, "--camera", "builtin-demo", "--listen", "127.0.0.1:0")
-	// Saved positions go to a throwaway config dir.
-	cmd.Env = append(os.Environ(), "HOME="+dir, "XDG_CONFIG_HOME="+dir, "APPDATA="+dir)
+	// Saved positions go to a throwaway config dir, apart from the binary.
+	home := filepath.Join(dir, "home")
+	cmd.Env = append(os.Environ(), "HOME="+home, "XDG_CONFIG_HOME="+home, "APPDATA="+home)
 	stderr := &lockedBuffer{}
 	cmd.Stderr = stderr
 	stdout, err := cmd.StdoutPipe()
