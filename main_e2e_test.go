@@ -11,6 +11,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -34,8 +35,8 @@ func TestBinaryWithDemoCamera(t *testing.T) {
 	cmd := exec.Command(bin, "--camera", "builtin-demo", "--listen", "127.0.0.1:0")
 	// Saved positions go to a throwaway config dir.
 	cmd.Env = append(os.Environ(), "HOME="+dir, "XDG_CONFIG_HOME="+dir, "APPDATA="+dir)
-	var stderr strings.Builder
-	cmd.Stderr = &stderr
+	stderr := &lockedBuffer{}
+	cmd.Stderr = stderr
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
 		t.Fatal(err)
@@ -67,7 +68,7 @@ func TestBinaryWithDemoCamera(t *testing.T) {
 		t.Helper()
 		if res.StatusCode != status {
 			b, _ := io.ReadAll(res.Body)
-			t.Fatalf("%s %s: %d %s, want %d", res.Request.Method, res.Request.URL.Path, res.StatusCode, b, status)
+			t.Fatalf("%s %s: %d %s, want %d\nptz-remote log:\n%s", res.Request.Method, res.Request.URL.Path, res.StatusCode, b, status, stderr.String())
 		}
 	}
 	state := func(since uint64) snapshot {
@@ -121,4 +122,22 @@ func TestBinaryWithDemoCamera(t *testing.T) {
 	if err := cmd.Wait(); err != nil {
 		t.Fatalf("exit: %v\n%s", err, stderr.String())
 	}
+}
+
+// lockedBuffer collects the child's stderr while the test reads it.
+type lockedBuffer struct {
+	mu  sync.Mutex
+	buf strings.Builder
+}
+
+func (b *lockedBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.Write(p)
+}
+
+func (b *lockedBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.String()
 }

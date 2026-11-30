@@ -379,13 +379,18 @@ func (s *server) savePreset(slot string) error {
 	if err != nil {
 		return err
 	}
-	err = s.presets.save(slot, positionOf(state))
+	if err = s.presets.save(slot, positionOf(state)); err != nil {
+		err = fmt.Errorf("%w: %w", errSavePosition, err)
+	}
 	s.publishLocked(state)
 	return err
 }
 
 // errEnded answers changes requested after the session ended.
 var errEnded = errors.New("the session has ended")
+
+// errSavePosition marks a preset that could not be written to disk.
+var errSavePosition = errors.New("could not save the position")
 
 func (s *server) apply(w http.ResponseWriter, m camera.Move) {
 	s.mu.Lock()
@@ -535,6 +540,11 @@ func decode(w http.ResponseWriter, r *http.Request, v any) bool {
 func respond(w http.ResponseWriter, err error) {
 	if errors.Is(err, errEnded) {
 		http.Error(w, err.Error(), http.StatusGone)
+		return
+	}
+	if errors.Is(err, errSavePosition) {
+		log.Printf("presets: %v", err)
+		http.Error(w, errSavePosition.Error(), http.StatusInternalServerError)
 		return
 	}
 	if err != nil {
