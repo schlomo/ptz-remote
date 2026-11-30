@@ -164,8 +164,8 @@ func TestLaunchersFetchVerifyAndRun(t *testing.T) {
 	}
 
 	// Cached binaries are reused; options with spaces arrive intact.
-	out, err = launch(t, f, cache, "--camera", "no such camera")
-	if err == nil || !strings.Contains(out, `matching "no such camera"`) {
+	out, err = launch(t, f, cache, "--tunnel", "carrier pigeon")
+	if err == nil || !strings.Contains(out, `unknown --tunnel "carrier pigeon"`) {
 		t.Fatalf("options did not reach ptz-remote: %v\n%s", err, out)
 	}
 	for _, path := range f.take() {
